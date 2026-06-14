@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>台灣颱風假分析 & 預測</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <header>
+    <div class="header-content">
+      <h1>🌀 台灣颱風假分析 & 預測</h1>
+      <p class="subtitle">歷年颱風假資料視覺化 ✦ 各縣市放假機率預測</p>
+    </div>
+  </header>
+
+  <nav class="tab-nav">
+    <button class="tab-btn active" data-tab="overview">總覽分析</button>
+    <button class="tab-btn" data-tab="county">縣市分析</button>
+    <button class="tab-btn" data-tab="timeline">時間軸</button>
+    <button class="tab-btn" data-tab="predict">放假預測</button>
+    <button class="tab-btn live-tab" data-tab="live">
+      <span class="live-dot"></span>即時追蹤
+    </button>
+  </nav>
+
+  <!-- 總覽分析 -->
+  <section id="tab-overview" class="tab-content active">
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-number" id="total-typhoons">-</div>
+        <div class="stat-label">颱風事件</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number" id="total-records">-</div>
+        <div class="stat-label">放假記錄（縣市日）</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number" id="most-affected">-</div>
+        <div class="stat-label">最常放假縣市</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number" id="peak-month">-</div>
+        <div class="stat-label">颱風假高峰月份</div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-card">
+        <h3>各縣市歷年颱風假天數</h3>
+        <div class="chart-wrap"><canvas id="countyBarChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>颱風假月份分布</h3>
+        <div class="chart-wrap"><canvas id="monthPieChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-card wide">
+        <h3>各年度颱風假統計（2010–2025）</h3>
+        <div class="chart-wrap"><canvas id="yearLineChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-card wide">
+        <h3>颱風強度 vs 放假縣市數</h3>
+        <div class="chart-wrap"><canvas id="intensityScatterChart"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 縣市分析 -->
+  <section id="tab-county" class="tab-content">
+    <div class="county-selector">
+      <h3>選擇縣市查看詳細資料</h3>
+      <div class="county-grid" id="countyGrid"></div>
+    </div>
+    <div id="countyDetail" class="county-detail hidden">
+      <h3 id="countyDetailTitle"></h3>
+      <div class="county-stats-row" id="countyStats"></div>
+      <div class="charts-row">
+        <div class="chart-card">
+          <h4>各年放假天數</h4>
+          <div class="chart-wrap"><canvas id="countyYearChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h4>月份放假分布</h4>
+          <div class="chart-wrap"><canvas id="countyMonthChart"></canvas></div>
+        </div>
+      </div>
+      <div class="typhoon-history" id="typhoonHistory"></div>
+    </div>
+  </section>
+
+  <!-- 時間軸 -->
+  <section id="tab-timeline" class="tab-content">
+    <div class="timeline-filters">
+      <label>年份：
+        <select id="timelineYear">
+          <option value="all">全部</option>
+        </select>
+      </label>
+      <label>地區：
+        <select id="timelineRegion">
+          <option value="all">全部</option>
+          <option value="north">北部</option>
+          <option value="central">中部</option>
+          <option value="south">南部</option>
+          <option value="east">東部</option>
+          <option value="islands">離島</option>
+        </select>
+      </label>
+    </div>
+    <div id="timelineContainer" class="timeline-container"></div>
+  </section>
+
+  <!-- 放假預測 -->
+  <section id="tab-predict" class="tab-content">
+    <div class="predict-layout">
+      <div class="predict-form">
+        <h3>輸入颱風資訊</h3>
+        <div class="form-group">
+          <label>颱風強度</label>
+          <select id="pred-level">
+            <option value="輕度颱風">輕度颱風（最大風速 &lt; 33 m/s）</option>
+            <option value="中度颱風" selected>中度颱風（33–50 m/s）</option>
+            <option value="強烈颱風">強烈颱風（51–67 m/s）</option>
+            <option value="超強颱風">超強颱風（> 67 m/s）</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>最大風速 (m/s)</label>
+          <input type="range" id="pred-wind" min="15" max="80" value="40" oninput="updateWindLabel()">
+          <span id="wind-label" class="range-label">40 m/s</span>
+        </div>
+        <div class="form-group">
+          <label>預估降雨量 (mm/24h)</label>
+          <input type="range" id="pred-rain" min="50" max="1000" value="300" step="50" oninput="updateRainLabel()">
+          <span id="rain-label" class="range-label">300 mm</span>
+        </div>
+        <div class="form-group">
+          <label>颱風中心最近距離 (km)</label>
+          <input type="range" id="pred-distance" min="0" max="500" value="150" step="10" oninput="updateDistLabel()">
+          <span id="dist-label" class="range-label">150 km</span>
+        </div>
+        <div class="form-group">
+          <label>颱風移動方向</label>
+          <select id="pred-direction">
+            <option value="北">北 (偏北台灣)</option>
+            <option value="東北">東北</option>
+            <option value="東" selected>東 (直撲台灣)</option>
+            <option value="東南">東南</option>
+            <option value="南">南 (偏南台灣)</option>
+            <option value="西南">西南</option>
+            <option value="西">西 (穿越台灣)</option>
+            <option value="西北">西北</option>
+          </select>
+        </div>
+        <button class="predict-btn" onclick="runPrediction()">🌀 開始預測</button>
+        <div class="disclaimer">
+          ⚠️ 本預測僅供參考，基於歷史統計資料建立模型，<br>
+          實際放假由各縣市政府依當時氣象資料決定。
+        </div>
+      </div>
+
+      <div class="predict-results" id="predictResults">
+        <h3>各縣市放假機率預測</h3>
+        <div class="predict-hint">← 請先填寫左側颱風資訊，再點擊「開始預測」</div>
+        <div id="predictionMap" class="prediction-map hidden"></div>
+      </div>
+    </div>
+
+    <div class="predict-chart-section hidden" id="predictChartSection">
+      <h3>各縣市放假機率圖</h3>
+      <div class="chart-wrap tall"><canvas id="predictBarChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- 即時追蹤 -->
+  <section id="tab-live" class="tab-content">
+
+    <!-- API 設定 -->
+    <div class="live-setup-card" id="liveSetupCard">
+      <div class="setup-icon">🔑</div>
+      <h3>連接中央氣象署即時資料</h3>
+      <p>請輸入您的 <a href="https://opendata.cwa.gov.tw/userLogin" target="_blank">CWA 開放資料平台</a> API 金鑰（免費申請）</p>
+      <div class="api-input-row">
+        <input type="text" id="cwaApiKey" placeholder="CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" spellcheck="false">
+        <button class="api-save-btn" onclick="saveApiKey()">儲存並連接</button>
+      </div>
+      <p class="api-hint">金鑰將儲存於瀏覽器本機，不會傳送給第三方</p>
+    </div>
+
+    <!-- 連線狀態列 -->
+    <div class="live-status-bar hidden" id="liveStatusBar">
+      <div class="status-info">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">連線中...</span>
+      </div>
+      <div class="status-right">
+        <span class="refresh-info hidden" id="refreshIntervalControl">
+          自動更新：<select id="refreshInterval" onchange="setRefreshInterval()">
+            <option value="1800">30 分鐘</option>
+            <option value="3600">1 小時</option>
+            <option value="7200">2 小時</option>
+          </select>
+        </span>
+        <span id="nextRefreshText" class="next-refresh"></span>
+        <button class="refresh-btn hidden" id="refreshNowBtn" onclick="fetchNow()">🔄 立即更新</button>
+        <button class="key-btn hidden" id="changeKeyBtn" onclick="resetApiKey()">⚙ 更換金鑰</button>
+      </div>
+    </div>
+
+    <!-- 颱風狀態主卡 -->
+    <div id="typhoonStatusCard" class="hidden">
+
+      <!-- 無颱風 -->
+      <div id="noTyphoonCard" class="no-typhoon-card hidden">
+        <div class="no-typhoon-icon">☀️</div>
+        <h3>目前無颱風警報</h3>
+        <p id="lastCheckTime"></p>
+        <p class="no-typhoon-note">颱風季為每年 5–11 月，系統將持續監測並於有颱風警報時自動預測。</p>
+      </div>
+
+      <!-- 有颱風 -->
+      <div id="activeTyphoonCard" class="hidden">
+        <div class="typhoon-alert-banner">
+          <span class="alert-icon">🌀</span>
+          <span id="alertLevelText">颱風警報發布中</span>
+        </div>
+        <div class="typhoon-info-grid">
+          <div class="typhoon-main-card">
+            <div class="typhoon-name-row">
+              <h2 id="liveTyphoonName">-</h2>
+              <span class="typhoon-level-badge" id="liveTyphoonLevel">-</span>
+            </div>
+            <div class="typhoon-params">
+              <div class="param-item"><span class="param-label">最大風速</span><span class="param-value" id="liveMaxWind">-</span></div>
+              <div class="param-item"><span class="param-label">中心氣壓</span><span class="param-value" id="livePressure">-</span></div>
+              <div class="param-item"><span class="param-label">移動方向</span><span class="param-value" id="liveDirection">-</span></div>
+              <div class="param-item"><span class="param-label">移動速度</span><span class="param-value" id="liveSpeed">-</span></div>
+              <div class="param-item"><span class="param-label">中心位置</span><span class="param-value" id="livePosition">-</span></div>
+              <div class="param-item"><span class="param-label">距台灣最近</span><span class="param-value" id="liveDistance">-</span></div>
+            </div>
+          </div>
+          <div class="typhoon-track-info">
+            <h4>72小時預報路徑</h4>
+            <div id="forecastTrack" class="forecast-track"></div>
+          </div>
+        </div>
+
+        <!-- 即時預測 -->
+        <div class="live-prediction-section">
+          <h3>各縣市放假機率（即時計算）</h3>
+          <div class="live-pred-grid" id="livePredGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 手動新增歷史記錄（需要管理員登入） -->
+    <div class="manual-entry-section">
+      <div class="manual-entry-header">
+        <h3>➕ 手動新增颱風假記錄</h3>
+        <div id="adminStatusBadge" class="admin-status-badge hidden">
+          <span class="admin-dot"></span>
+          <span>管理員模式</span>
+          <button class="admin-logout-btn" onclick="adminLogout()">登出</button>
+        </div>
+      </div>
+
+      <!-- 未登入狀態：顯示鎖定畫面 -->
+      <div id="adminLockScreen" class="admin-lock-screen">
+        <div class="lock-icon">🔒</div>
+        <h4>此功能僅限管理員使用</h4>
+        <p>請登入以新增或管理颱風假記錄</p>
+        <button class="admin-login-trigger" onclick="openAdminModal()">管理員登入</button>
+      </div>
+
+      <!-- 已登入狀態：顯示表單 -->
+      <div id="adminContentArea" class="hidden">
+        <p class="manual-entry-hint">當官方宣布放假後，可在此手動新增以更新分析資料（儲存於本機）</p>
+        <div class="manual-form">
+          <div class="mf-row">
+            <div class="form-group">
+              <label>颱風名稱</label>
+              <input type="text" id="mf-name" placeholder="例：凱米">
+            </div>
+            <div class="form-group">
+              <label>放假日期</label>
+              <input type="date" id="mf-date">
+            </div>
+            <div class="form-group">
+              <label>颱風強度</label>
+              <select id="mf-level">
+                <option value="輕度颱風">輕度颱風</option>
+                <option value="中度颱風" selected>中度颱風</option>
+                <option value="強烈颱風">強烈颱風</option>
+                <option value="超強颱風">超強颱風</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>最大風速 (m/s)</label>
+              <input type="number" id="mf-wind" min="15" max="80" value="40">
+            </div>
+            <div class="form-group">
+              <label>預估雨量 (mm)</label>
+              <input type="number" id="mf-rain" min="50" max="1000" value="300" step="50">
+            </div>
+            <div class="form-group">
+              <label>最近距離 (km)</label>
+              <input type="number" id="mf-distance" min="0" max="600" value="150" step="10">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>放假縣市（可複選）</label>
+            <div class="county-checkbox-grid" id="mfCountyGrid"></div>
+          </div>
+          <button class="mf-submit-btn" onclick="submitManualEntry()">新增記錄</button>
+        </div>
+        <div id="customRecordsList" class="custom-records-list"></div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- 管理員登入 Modal -->
+  <div id="adminModal" class="modal-overlay" onclick="handleModalBackdropClick(event)">
+    <div class="modal-box">
+      <button class="modal-close" onclick="closeAdminModal()">✕</button>
+
+      <!-- 設定密碼（首次使用） -->
+      <div id="modalSetup" class="modal-panel">
+        <div class="modal-icon">🛡️</div>
+        <h3>設定管理員密碼</h3>
+        <p class="modal-hint">首次使用，請設定一組管理員密碼</p>
+        <div class="modal-form-group">
+          <label>密碼</label>
+          <input type="password" id="setupPwd1" placeholder="請輸入密碼" autocomplete="new-password">
+        </div>
+        <div class="modal-form-group">
+          <label>確認密碼</label>
+          <input type="password" id="setupPwd2" placeholder="再次輸入密碼" autocomplete="new-password">
+        </div>
+        <p id="setupError" class="modal-error hidden"></p>
+        <button class="modal-submit-btn" onclick="setupAdminPassword()">設定密碼</button>
+      </div>
+
+      <!-- 登入（已設定密碼） -->
+      <div id="modalLogin" class="modal-panel hidden">
+        <div class="modal-icon">🔐</div>
+        <h3>管理員登入</h3>
+        <p class="modal-hint">請輸入管理員密碼以繼續</p>
+        <div class="modal-form-group">
+          <label>密碼</label>
+          <input type="password" id="loginPwd" placeholder="請輸入密碼" autocomplete="current-password"
+                 onkeydown="if(event.key==='Enter') adminLogin()">
+        </div>
+        <p id="loginError" class="modal-error hidden"></p>
+        <button class="modal-submit-btn" onclick="adminLogin()">登入</button>
+        <button class="modal-reset-link" onclick="confirmResetPassword()">忘記密碼？重設密碼</button>
+      </div>
+    </div>
+  </div>
+
+  </section>
+
+  <footer>
+    <p>資料來源：行政院人事行政總處、中央氣象署開放資料平台 | 歷史資料：2010–2025 | 即時資料：CWA API | 僅供參考</p>
+  </footer>
+
+  <script src="data/typhoon_data.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
